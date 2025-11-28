@@ -1,0 +1,82 @@
+﻿@page "/autores"
+@using Biblioteca_ProyectoFinal.Data
+@using Biblioteca_ProyectoFinal.Modelos
+@using Microsoft.EntityFrameworkCore
+@inject BibliotecaContexto _context
+
+<h3>Autores y sus Obras</h3>
+
+@if (autoresConLibros == null)
+{
+    <p>Cargando autores...</p>
+}
+else
+{
+    @foreach (var autor in autoresConLibros)
+    {
+        <h4>@autor.Nombre</h4>
+
+        @if (autor.Libros.Any())
+        {
+            <table class="table table-striped table-bordered mb-4">
+                <thead>
+                    <tr>
+                        <th>Título del Libro</th>
+                        <th>Categoría</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var libro in autor.Libros)
+                    {
+                        <tr>
+                            <td>@libro.Titulo</td>
+                            <td>@libro.Categoria?.Nombre</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <p class="alert alert-info">Este autor no tiene libros registrados en la biblioteca.</p>
+        }
+    }
+}
+
+@code {
+    private List<AutorExtendido>? autoresConLibros;
+
+    protected override void OnInitialized()
+    {
+        // Obtener todos los autores y sus libros
+        autoresConLibros = _context.Autores
+            .Select(a => new AutorExtendido
+            {
+                AutorId = a.AutorId,
+                Nombre = a.Nombre,
+                Libros = (
+                    from la in _context.LibroAutor
+                    join l in _context.Libros on la.LibroId equals l.LibroId
+                    join c in _context.Categorias on l.CategoriaId equals c.CategoriaId into cat
+                    from categoria in cat.DefaultIfEmpty()
+                    where la.AutorId == a.AutorId
+                    select new LibroExtendido
+                    {
+                        LibroId = l.LibroId,
+                        Titulo = l.Titulo,
+                        Categoria = categoria
+                    }
+                ).ToList()
+            }).ToList();
+    }
+
+    public class AutorExtendido : Autor
+    {
+        public List<LibroExtendido> Libros { get; set; } = new();
+    }
+
+    public class LibroExtendido : Libro
+    {
+        public Categoria? Categoria { get; set; }
+    }
+}

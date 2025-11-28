@@ -1,0 +1,89 @@
+﻿@page "/libros"
+@using Biblioteca_ProyectoFinal.Data
+@using Biblioteca_ProyectoFinal.Modelos
+@using Microsoft.EntityFrameworkCore
+@inject BibliotecaContexto _context
+
+<h3>📚 Catálogo Completo de Libros</h3>
+
+@if (libros == null)
+{
+    <p>Cargando libros...</p>
+}
+else if (!libros.Any())
+{
+    <p class="alert alert-info">No hay libros registrados en la base de datos.</p>
+}
+else
+{
+    <table class="table table-striped table-bordered">
+        <thead>
+            <tr>
+                <th>Título</th>
+                <th>Autor(es)</th>
+                <th>Categoría</th>
+                <th>Fecha de Publicación</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var libro in libros)
+            {
+                <tr>
+                    <td>@libro.Titulo</td>
+                    <td>
+                        @string.Join(", ", libro.Autores.Select(a => a.Nombre))
+                    </td>
+                    <td>@libro.Categoria?.Nombre</td>
+                    <td>@libro.FechaPublicacion.ToShortDateString()</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    // Clase auxiliar para contener la información extendida de cada libro
+    public class LibroExtendido : Libro
+    {
+        public List<Autor> Autores { get; set; } = new();
+        public new Categoria Categoria { get; set; } = new(); // Aseguramos que la categoría no sea nula
+    }
+
+    private List<LibroExtendido>? libros;
+
+    // Se usa OnInitializedAsync para la carga asíncrona de datos
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Consulta LINQ que utiliza Proyección para obtener todos los datos relacionados.
+            libros = await (
+                from l in _context.Libros
+                    // Carga la Categoría directamente con join
+                join c in _context.Categorias on l.CategoriaId equals c.CategoriaId
+                select new LibroExtendido
+                {
+                    LibroId = l.LibroId,
+                    Titulo = l.Titulo,
+                    FechaPublicacion = l.FechaPublicacion,
+                    CategoriaId = l.CategoriaId,
+                    Categoria = c, // Asignamos el objeto Categoría
+
+                    // Subconsulta para cargar todos los autores de ese libro
+                    Autores = (
+                        from la in _context.LibroAutor
+                        join a in _context.Autores on la.AutorId equals a.AutorId
+                        where la.LibroId == l.LibroId
+                        select a
+                    ).ToList() // Ejecutamos la subconsulta para obtener la lista de autores
+                }
+            ).ToListAsync(); // Ejecutamos la consulta principal de forma asíncrona
+        }
+        catch (Exception ex)
+        {
+            // En caso de error de conexión a la DB o de la consulta
+            Console.WriteLine($"Error al cargar libros: {ex.Message}");
+            libros = new List<LibroExtendido>(); // Inicializa la lista vacía para no bloquear la UI
+        }
+    }
+}
